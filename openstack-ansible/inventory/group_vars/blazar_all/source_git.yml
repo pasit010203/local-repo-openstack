@@ -1,0 +1,26 @@
+---
+# Copyright 2023, Cleura AB
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+### HEAD as of 09.02.2026 ###
+
+## Blazar service
+blazar_git_repo: "{{ openstack_opendev_base_url }}/openstack/blazar"
+blazar_git_install_branch: 5637b6e3535dab854e7fd69acde13e3433934a04
+blazar_git_track_branch: stable/2025.2
+
+## Blazar Nova Service
+blazar_nova_git_repo: "{{ openstack_opendev_base_url }}/openstack/blazar-nova"
+blazar_nova_git_install_branch: fc4b657f7e7f3438cb799ac2c8e9b44d4b82e802
+blazar_nova_git_track_branch: stable/2025.2
