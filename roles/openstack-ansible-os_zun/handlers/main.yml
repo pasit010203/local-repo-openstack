@@ -1,0 +1,102 @@
+---
+# Copyright 2015, Rackspace US, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Stop containerd
+  ansible.builtin.systemd:
+    name: "containerd"
+    enabled: true
+    state: "stopped"
+    daemon_reload: true
+  register: _stop
+  until: _stop is success
+  retries: 5
+  delay: 2
+  listen: "Restart containerd"
+
+- name: Start containerd
+  ansible.builtin.systemd:
+    name: "containerd"
+    enabled: true
+    state: "started"
+    daemon_reload: true
+  register: _start
+  until: _start is success
+  retries: 5
+  delay: 2
+  listen: "Restart containerd"
+
+- name: Stop docker
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: "stopped"
+    daemon_reload: true
+  with_items:
+    - docker
+    - kuryr-libnetwork
+  register: _stop
+  until: _stop is success
+  retries: 5
+  delay: 2
+  listen: "Restart docker"
+
+- name: Start docker
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: "started"
+    daemon_reload: true
+  with_items:
+    - kuryr-libnetwork
+    - docker
+  register: _start
+  until: _start is success
+  retries: 5
+  delay: 2
+  listen: "Restart docker"
+
+- name: Stop services
+  ansible.builtin.systemd:
+    name: "{{ item.service_name }}"
+    enabled: true
+    state: "stopped"
+    daemon_reload: true
+  with_items: "{{ filtered_zun_services }}"
+  register: _stop
+  until: _stop is success
+  retries: 5
+  delay: 2
+  listen:
+    - "Restart zun services"
+    - "venv changed"
+    - "systemd service changed"
+    - "cert installed"
+
+- name: Start services
+  ansible.builtin.systemd:
+    name: "{{ item.service_name }}"
+    enabled: true
+    state: "started"
+    daemon_reload: true
+  with_items: "{{ filtered_zun_services }}"
+  register: _start
+  until: _start is success
+  retries: 5
+  delay: 2
+  listen:
+    - "Restart zun services"
+    - "venv changed"
+    - "systemd service changed"
+    - "cert installed"

@@ -1,0 +1,10 @@
+---
+- name: Install zookeeper cluster
+  hosts: zookeeper_all
+  become: true
+  vars:
+    management_address: "{{ ansible_host }}"
+  roles:
+    - role: zookeeper
+      tags:
+        - zookeeper

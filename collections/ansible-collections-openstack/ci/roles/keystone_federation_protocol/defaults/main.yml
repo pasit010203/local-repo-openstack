@@ -1,0 +1,4 @@
+expected_fields:
+  - id
+  - mapping_id
+  - name

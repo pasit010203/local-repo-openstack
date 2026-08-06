@@ -1,50 +1,49 @@
----
 collections:
 - name: openstack.cloud
-  source: file:///opt/local-repo-openstack/collections/ansible-collections-openstack.git
+  source: file:///opt/local-repo-openstack/collections/ansible-collections-openstack
   type: git
   version: 2.4.1
 - name: openstack.config_template
-  source: file:///opt/local-repo-openstack/collections/ansible-config_template.git
+  source: file:///opt/local-repo-openstack/collections/ansible-config_template
   type: git
   version: 2.1.1
 - name: openstack.osa
-  source: file:///opt/local-repo-openstack/collections/openstack-ansible-plugins.git
+  source: file:///opt/local-repo-openstack/collections/openstack-ansible-plugins
   type: git
-  version: af5958500a3a72df374ceedd5a019261640f6a35
+  version: master
 - name: community.general
-  source: file:///opt/local-repo-openstack/collections/community.general.git
+  source: file:///opt/local-repo-openstack/collections/community.general
   type: git
   version: 10.7.0
 - name: community.rabbitmq
-  source: file:///opt/local-repo-openstack/collections/community.rabbitmq.git
+  source: file:///opt/local-repo-openstack/collections/community.rabbitmq
   type: git
   version: 1.5.0
 - name: community.mysql
-  source: file:///opt/local-repo-openstack/collections/community.mysql.git
+  source: file:///opt/local-repo-openstack/collections/community.mysql
   type: git
   version: 3.14.0
 - name: community.crypto
-  source: file:///opt/local-repo-openstack/collections/community.crypto.git
+  source: file:///opt/local-repo-openstack/collections/community.crypto
   type: git
   version: 2.26.2
 - name: ansible.posix
-  source: file:///opt/local-repo-openstack/collections/ansible.posix.git
+  source: file:///opt/local-repo-openstack/collections/ansible.posix
   type: git
   version: 2.0.0
 - name: gluster.gluster
-  source: file:///opt/local-repo-openstack/collections/gluster-ansible-collection.git
+  source: file:///opt/local-repo-openstack/collections/gluster-ansible-collection
   type: git
   version: 1.0.2
 - name: ansible.netcommon
-  source: file:///opt/local-repo-openstack/collections/ansible.netcommon.git
+  source: file:///opt/local-repo-openstack/collections/ansible.netcommon
   type: git
   version: v8.0.0
 - name: ansible.utils
-  source: file:///opt/local-repo-openstack/collections/ansible.utils.git
+  source: file:///opt/local-repo-openstack/collections/ansible.utils
   type: git
   version: v6.0.0
 - name: openvswitch.openvswitch
-  source: file:///opt/local-repo-openstack/collections/openvswitch.openvswitch.git
+  source: file:///opt/local-repo-openstack/collections/openvswitch.openvswitch
   type: git
   version: 2.1.1

@@ -1,0 +1,186 @@
+---
+# Copyright 2014, Rackspace US, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Run the systemd service role
+  ansible.builtin.import_role:
+    name: systemd_service
+  vars:
+    systemd_tempd_prefix: openstack
+    systemd_services:
+      - service_name: "{{ galera_mariadb_service_name }}"
+        systemd_overrides_only: true
+        systemd_overrides: "{{ galera_init_defaults | combine(galera_init_overrides, recursive=True) }}"
+      - service_name: "mariadbcheck@"
+        service_type: "oneshot"
+        execstarts: "-/usr/local/bin/clustercheck"
+        enabled: false
+        load: false
+        standard_output: "socket"
+        after_targets: []
+        sockets:
+          - socket_name: "mariadbcheck"
+            enabled: "{{ galera_monitoring_check_enabled }}"
+            options:
+              ListenStream: "{{ galera_server_bind_address }}:{{ galera_monitoring_check_port }}"
+              IPAddressDeny: any
+              IPAddressAllow: "{{ (galera_monitoring_allowed_source is defined) | ternary(galera_monitoring_allowed_source, 'localhost') }}"
+              Accept: "yes"
+              FreeBind: "true"
+  tags:
+    - galera-service
+
+# NOTE(cloudnull): The secure task is not needed on Debian based systems
+#                  as all of these tasks will be run on Package install
+#                  and running them again will cause a conflict within
+#                  debian based deployments.
+- name: Create galera initial secure tool
+  ansible.builtin.template:
+    src: "galera_secure_node.j2"
+    dest: "/usr/local/bin/galera_secure_node"
+    mode: "0750"
+  when:
+    - ansible_facts['pkg_mgr'] != "apt"
+    - not galera_upgrade | bool
+
+- name: Run galera secure
+  command: "/usr/local/bin/galera_secure_node"
+  args:
+    creates: "{{ galera_data_dir }}/osa_default_secured"
+  when:
+    - ansible_facts['pkg_mgr'] != "apt"
+    - not galera_upgrade | bool
+  tags:
+    - skip_ansible_lint
+    - molecule-idempotence-notest
+
+- name: Create the local directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: "directory"
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode | default('0755') }}"
+    recurse: "{{ item.recurse | default('false') }}"
+  with_items:
+    - { path: "{{ galera_data_dir }}", owner: "mysql", mode: "02755" }
+    - { path: "{{ galera_tmp_dir }}", owner: "mysql", mode: "02755" } # TMP needs to be re-created after clustering, so breaks idempotence test on all[1:]
+    - { path: "/etc/mysql/conf.d" }
+  tags:
+    - molecule-idempotence-notest
+
+- name: Create and install SSL certificates
+  ansible.builtin.include_role:
+    name: pki
+    tasks_from: "{{ galera_pki_create_ca | ternary('main.yml', 'main_certs.yml') }}"
+  vars:
+    pki_backend: "{{ galera_pki_backend }}"
+    pki_setup_host: "{{ galera_ssl_server }}"
+    pki_dir: "{{ galera_pki_dir }}"
+    pki_create_ca: "{{ galera_pki_create_ca }}"
+    pki_regen_ca: "{{ galera_pki_regen_ca }}"
+    pki_authorities: "{{ galera_pki_authorities }}"
+    pki_install_ca: "{{ galera_pki_install_ca }}"
+    pki_create_certificates: "{{ galera_user_ssl_cert | length == 0 and galera_user_ssl_key | length == 0 }}"
+    pki_regen_cert: "{{ galera_pki_regen_cert }}"
+    pki_certificates: "{{ galera_pki_certificates }}"
+    pki_install_certificates: "{{ galera_pki_install_certificates }}"
+  when:
+    - galera_use_ssl | bool
+
+# NOTE: (hwoarang) mariadb packages may drop some default configuration files
+# in {{ galera_etc_include_dir }} so make sure they are gone if necessary in
+# case they cause some conflicts with the ones we provide.
+- name: Remove existing mariadb configuration files
+  ansible.builtin.file:
+    state: absent
+    path: "{{ galera_etc_include_dir }}/{{ item }}"
+  with_items: "{{ mariadb_delete_etc_conf_files | default([]) }}"
+
+- name: Drop mariadb config(s)
+  openstack.config_template.config_template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: "root"
+    group: "root"
+    mode: "{{ item.mode | default('0644') }}"
+    config_overrides: "{{ item.config_overrides }}"
+    config_type: "{{ item.config_type }}"
+    ignore_none_type: false
+  when: item.condition | default(true)
+  with_items:
+    - src: my.cnf.j2
+      dest: "{{ galera_etc_conf_file }}"
+      config_overrides: "{{ galera_my_cnf_overrides }}"
+      config_type: "ini"
+    - src: cluster.cnf.j2
+      dest: "{{ galera_etc_include_dir }}/cluster.cnf"
+      config_overrides: "{{ galera_cluster_cnf_overrides }}"
+      config_type: "ini"
+    - src: debian.cnf.j2
+      dest: /etc/mysql/debian.cnf
+      config_overrides: "{{ galera_debian_cnf_overrides }}"
+      config_type: "ini"
+      condition: "{{ (ansible_facts['os_family'] | lower == 'debian') and (galera_root_user == 'root') }}"
+    - src: "client.my.cnf.j2"
+      dest: "/root/.my.cnf"
+      config_overrides: "{{ galera_client_my_cnf_overrides }}"
+      config_type: "ini"
+      mode: "0600"
+      condition: "{{ (galera_root_user == 'root') }}"
+  notify:
+    - Restart all mysql
+
+- name: Apply service defaults
+  ansible.builtin.template:
+    src: "mysql_defaults.j2"
+    dest: "/etc/default/mariadb"
+    mode: "0644"
+  notify:
+    - Restart all mysql
+
+- name: Link mysql and mariadb config files
+  ansible.builtin.file:
+    src: "/etc/default/mariadb"
+    dest: "/etc/default/mysql"
+    state: "link"
+    force: "yes"
+
+- name: Remove default mysql_safe_syslog
+  ansible.builtin.file:
+    path: "/etc/mysql/conf.d/mysqld_safe_syslog.cnf"
+    state: absent
+
+- name: Create new cluster tool
+  ansible.builtin.template:
+    src: "galera_new_cluster.j2"
+    dest: "/usr/local/bin/galera_new_cluster"
+    mode: "0750"
+
+- name: Create clustercheck script
+  ansible.builtin.template:
+    src: "clustercheck.j2"
+    dest: "/usr/local/bin/clustercheck"
+    mode: "0755"
+
+# NOTE(noonedeadpunk): Ubuntu distro uses /var/lib/mariadb as datadir,
+#                      so we need to ensure database is initialized.
+- name: Ensure datadir is populated
+  ansible.builtin.command:
+    cmd: mariadb-install-db
+    creates: "{{ galera_data_dir }}/mysql"
+  become: true
+  become_user: mysql
+  vars:
+    ansible_remote_tmp: /tmp

@@ -1,0 +1,416 @@
+---
+# Copyright 2018, Rackspace US
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Test basic function of config_template
+
+# Test basic ini template
+- name: Template test INI template
+  openstack.config_template.config_template:
+    src: "{{ playbook_dir }}/templates/test.ini"
+    dest: "/tmp/test.ini"
+    config_overrides: "{{ test_config_ini_overrides }}"
+    config_type: "ini"
+    mode: "0644"
+
+- name: Read test.ini
+  ansible.builtin.slurp:
+    src: /tmp/test.ini
+  register: ini_file
+
+- name: Set content fact
+  ansible.builtin.set_fact:
+    _ini_file: "{{ ini_file.content | b64decode | community.general.from_ini }}"
+
+- name: Print actual ini file
+  ansible.builtin.debug:
+    msg: "{{ _ini_file }}"
+
+- name: Validate output
+  ansible.builtin.assert:
+    that:
+      - _ini_file['DEFAULT'] is defined
+      - _ini_file['DEFAULT']['new_key'] is defined
+      - _ini_file['DEFAULT']['new_key'] == 'new_value'
+      - _ini_file['foo'] is defined
+      - _ini_file['foo']['baz'] is defined
+      - _ini_file['foo']['baz'] == 'bar'
+
+# Test basic function of config_template with content instead of src
+- name: Template test INI template with content
+  openstack.config_template.config_template:
+    content: "{{ lookup('file', playbook_dir + '/templates/test.ini') }}"
+    dest: "/tmp/test_with_content.ini"
+    config_overrides: "{{ test_config_ini_overrides }}"
+    config_type: "ini"
+    mode: "0644"
+
+- name: Read test_with_content.ini
+  ansible.builtin.slurp:
+    src: /tmp/test_with_content.ini
+  register: ini_file_with_content
+
+- name: Set content fact
+  ansible.builtin.set_fact:
+    _ini_file_with_content: "{{ ini_file_with_content.content | b64decode | community.general.from_ini }}"
+
+- name: Print actual ini file with content
+  ansible.builtin.debug:
+    msg: "{{ _ini_file_with_content }}"
+
+- name: Validate output
+  ansible.builtin.assert:
+    that:
+      - _ini_file['DEFAULT'] is defined
+      - _ini_file['DEFAULT']['new_key'] is defined
+      - _ini_file['DEFAULT']['new_key'] == 'new_value'
+      - _ini_file['foo'] is defined
+      - _ini_file['foo']['baz'] is defined
+      - _ini_file['foo']['baz'] == 'bar'
+
+# Test multistropt ordering
+- name: Template MultiStrOpts using overrides
+  openstack.config_template.config_template:
+    src: test_multistropts.ini
+    dest: /tmp/test_multistropts.ini
+    config_overrides:
+      testsection:
+        test: output
+    config_type: ini
+    mode: "0644"
+
+- name: Create expected MultiStrOpts file
+  ansible.builtin.copy:
+    src: files/test_multistropts.ini.expected
+    dest: /tmp/test_multistropts.ini.expected
+    mode: "0644"
+
+- name: Read test_multistropts.ini
+  ansible.builtin.slurp:
+    src: /tmp/test_multistropts.ini
+  register: multistropts_file
+
+- name: Read test_multistropts.ini.expected
+  ansible.builtin.slurp:
+    src: /tmp/test_multistropts.ini.expected
+  register: multistropts_expected_file
+
+- name: Set content facts
+  ansible.builtin.set_fact:
+    _multistropts_file: "{{ (multistropts_file.content | b64decode).strip() }}"
+    _multistropts_expected_file: "{{ (multistropts_expected_file.content | b64decode).strip() }}"
+
+- name: Show rendered file
+  ansible.builtin.debug:
+    msg: "multistropts rendered - {{ _multistropts_file }}"
+
+- name: Show expected file
+  ansible.builtin.debug:
+    msg: "multistropts expected - {{ _multistropts_expected_file }}"
+
+- name: Compare files
+  ansible.builtin.assert:
+    that:
+      - _multistropts_file == _multistropts_expected_file
+
+
+# Test remote_src
+- name: Template remote source using overrides
+  openstack.config_template.config_template:
+    src: /tmp/test_multistropts.ini
+    dest: /tmp/test_remote_src_multistropts.ini
+    remote_src: true
+    config_overrides:
+      remote_src_section:
+        test: output
+    config_type: ini
+    mode: "0644"
+
+- name: Create expected MultiStrOpts file
+  ansible.builtin.copy:
+    src: files/test_remote_src_multistropts.ini.expected
+    dest: /tmp/test_remote_src_multistropts.ini.expected
+    mode: "0644"
+
+- name: Read test_remote_src_multistropts.ini
+  ansible.builtin.slurp:
+    src: /tmp/test_remote_src_multistropts.ini
+  register: multistropts_file
+
+- name: Read test_remote_src_multistropts.ini.expected
+  ansible.builtin.slurp:
+    src: /tmp/test_remote_src_multistropts.ini.expected
+  register: multistropts_expected_file
+
+- name: Set content facts
+  ansible.builtin.set_fact:
+    _remote_src_file: "{{ (multistropts_file.content | b64decode).strip() }}"
+    _remote_src_expected_file: "{{ (multistropts_expected_file.content | b64decode).strip() }}"
+
+- name: Show rendered file
+  ansible.builtin.debug:
+    msg: "multistropts rendered - {{ _remote_src_file }}"
+
+- name: Show expected file
+  ansible.builtin.debug:
+    msg: "multistropts expected - {{ _remote_src_expected_file }}"
+
+- name: Compare files
+  ansible.builtin.assert:
+    that:
+      - _remote_src_file == _remote_src_expected_file
+
+
+# Test the ignore_none_type attribute when set to False
+- name: Template test with ignore_none_type set to false
+  openstack.config_template.config_template:
+    src: "{{ playbook_dir }}/templates/test_ignore_none_type.ini"
+    dest: "/tmp/test_ignore_none_type.ini"
+    config_overrides: "{{ test_config_ini_overrides }}"
+    config_type: "ini"
+    ignore_none_type: false
+    mode: "0644"
+
+- name: Read test_ignore_none_type.ini
+  ansible.builtin.slurp:
+    src: /tmp/test_ignore_none_type.ini
+  register: test_ignore_none_type
+
+- name: Print actual test_ignore_none_type
+  ansible.builtin.debug:
+    msg: "{{ test_ignore_none_type.content | b64decode }}"
+
+- name: Validate output has valueless options printed out
+  ansible.builtin.assert:
+    that:
+      - test_ignore_none_type.content | b64decode is search('(?m)^india$')
+      - test_ignore_none_type.content | b64decode is search('(?m)^juliett kilo$')
+
+
+# Test enhanced comments
+- name: Template test INI template
+  openstack.config_template.config_template:
+    content: "{{ lookup('file', playbook_dir + '/templates/test_comment_configs.ini') }}"
+    dest: "/tmp/test_comment_configs.ini"
+    config_overrides: "{{ test_enhanced_comments_ini_overrides }}"
+    config_type: "ini"
+    mode: "0644"
+
+- name: Create expected enhanced comments file
+  ansible.builtin.copy:
+    src: files/test_comment_configs.ini.expected
+    dest: /tmp/test_comment_configs.ini.expected
+    mode: "0644"
+
+- name: Read test_comment_configs.ini
+  ansible.builtin.slurp:
+    src: /tmp/test_comment_configs.ini
+  register: test_comment_configs
+
+- name: Read test_comment_configs.ini.expected
+  ansible.builtin.slurp:
+    src: /tmp/test_comment_configs.ini.expected
+  register: test_comment_configs_expected
+
+- name: Set content facts
+  ansible.builtin.set_fact:
+    _enhanced_comments_file: "{{ (test_comment_configs.content | b64decode).strip() }}"
+    _enhanced_comments_expected_file: "{{ (test_comment_configs_expected.content | b64decode).strip() }}"
+
+- name: Show rendered multistropts file
+  ansible.builtin.debug:
+    msg: "{{ _enhanced_comments_file }}"
+
+- name: Show expected multistropts file
+  ansible.builtin.debug:
+    msg: "{{ _enhanced_comments_expected_file }}"
+
+- name: Compare files
+  ansible.builtin.assert:
+    that:
+      - _enhanced_comments_file == _enhanced_comments_expected_file
+
+# Test MultiKey preservation and update
+- name: Test MultiKey preservation and update
+  openstack.config_template.config_template:
+    src: test_multikey_update.ini
+    dest: /tmp/test_multikey_update.ini
+    config_overrides:
+      multi:
+        key2: val4
+    config_type: ini
+    mode: "0644"
+
+- name: Read test_multikey_update.ini
+  ansible.builtin.slurp:
+    src: /tmp/test_multikey_update.ini
+  register: test_multikey_update
+
+- name: Create expected multikey file
+  ansible.builtin.copy:
+    src: files/test_multikey_update.ini.expected
+    dest: /tmp/test_multikey_update.ini.expected
+    mode: "0644"
+
+- name: Read test_multikey_update.ini.expected
+  ansible.builtin.slurp:
+    src: /tmp/test_multikey_update.ini.expected
+  register: test_multikey_update_expected
+
+- name: Set content facts
+  ansible.builtin.set_fact:
+    _multikey_update_file: "{{ (test_multikey_update.content | b64decode).strip() }}"
+    _multikey_update_expected_file: "{{ (test_multikey_update_expected.content | b64decode).strip() }}"
+
+- name: Compare files
+  ansible.builtin.assert:
+    that:
+      - _multikey_update_file == _multikey_update_expected_file
+
+# Test setting a default_section
+- name: Template using default_section
+  openstack.config_template.config_template:
+    src: "{{ playbook_dir }}/templates/test_default_section.ini"
+    dest: "/tmp/test_default_section.ini"
+    config_type: "ini"
+    config_overrides: "{{ test_default_section_overrides }}"
+    default_section: "global"
+    mode: "0644"
+
+- name: Put down default_section_expected file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/test_default_section.ini.expected"
+    dest: "/tmp/test_default_section.ini.expected"
+    mode: "0644"
+
+- name: Read test_default_section.ini
+  ansible.builtin.slurp:
+    src: "/tmp/test_default_section.ini"
+  register: test_default_section
+
+- name: Read test_default_section.ini.expected
+  ansible.builtin.slurp:
+    src: "/tmp/test_default_section.ini.expected"
+  register: test_default_section_expected
+
+- name: Set content facts
+  ansible.builtin.set_fact:
+    _test_default_section_file: "{{ (test_default_section.content | b64decode).strip() }}"
+    _test_default_section_expected_file: "{{ (test_default_section_expected.content | b64decode).strip() }}"
+
+- name: Show actual rendered file
+  ansible.builtin.debug:
+    msg: "{{ _test_default_section_file }}"
+
+- name: Show expected rendered file
+  ansible.builtin.debug:
+    msg: "{{ _test_default_section_expected_file }}"
+
+- name: Compare files
+  ansible.builtin.assert:
+    that:
+      - _test_default_section_file == _test_default_section_expected_file
+
+- name: Block for tasks which cannot be idempotent
+  tags:
+    - molecule-idempotence-notest
+  block:
+    # Check output diff
+    - name: Write ini for testing diff output
+      openstack.config_template.config_template:
+        src: "{{ playbook_dir }}/templates/test_diff.ini"
+        dest: "/tmp/test_diff.ini"
+        config_type: "ini"
+        config_overrides: {}
+        mode: "0644"
+
+    - name: Test ini with additions and changed
+      openstack.config_template.config_template:
+        src: "{{ playbook_dir }}/templates/test_diff.ini"
+        dest: "/tmp/test_diff.ini"
+        config_type: "ini"
+        config_overrides: "{{ test_diff_overrides }}"
+        mode: "0644"
+      register: test_diff_ini
+      notify: Test_diff_ini check diff
+
+    - name: Test ini with removes
+      openstack.config_template.config_template:
+        src: "{{ playbook_dir }}/templates/test_diff_remove.ini"
+        dest: "/tmp/test_diff.ini"
+        config_type: "ini"
+        config_overrides: "{{ test_diff_overrides }}"
+        mode: "0644"
+      register: test_diff_remove_ini
+      notify: Test_diff_remove_ini check diff
+
+# Check if {% raw %} is working
+- name: Test template with jinja vars in it
+  openstack.config_template.config_template:
+    src: "{{ playbook_dir }}/templates/test_raw_content.ini"
+    dest: "/tmp/test_raw_content.ini"
+    config_overrides: "{{ test_raw_content_overrides }}"
+    config_type: ini
+    mode: "0644"
+  # NOTE(jrosser) diff true will try to evaluate {{ baz }} when the connection type is not local
+  diff: false
+
+- name: Test content with jinja vars in it
+  openstack.config_template.config_template:
+    content: |
+      #jinja2:variable_start_string:'[%', variable_end_string:'%]'
+
+      [foo]
+      # comment
+      bar = {{ baz }}
+      foo = [% test_raw_content_variable %]
+      foobar = {% raw %}[% test_raw_content_variable %]{% endraw %}
+    dest: "/tmp/test_raw_usr_content.ini"
+    config_overrides: "{{ test_raw_content_overrides }}"
+    config_type: ini
+    mode: "0644"
+  # NOTE(jrosser) diff true will try to evaluate {{ baz }} when the connection type is not local
+  diff: false
+
+- name: Read test_raw_content.ini
+  ansible.builtin.slurp:
+    src: /tmp/test_raw_content.ini
+  register: test_raw_content
+
+- name: Read test_raw_usr_content.ini
+  ansible.builtin.slurp:
+    src: /tmp/test_raw_usr_content.ini
+  register: test_raw_usr_content
+
+- name: Show actual raw jinja content
+  ansible.builtin.debug:
+    msg: "{{ test_raw_content.content | b64decode }}"
+
+- name: Show actual user jinja content
+  ansible.builtin.debug:
+    msg: "{{ test_raw_usr_content.content | b64decode }}"
+
+- name: Show expected jinja content
+  ansible.builtin.debug:
+    msg: "{{ test_raw_content_expected.content | b64decode }}"
+
+- name: Compare files
+  ansible.builtin.assert:
+    that:
+      - (test_raw_content_expected.content | b64decode) == (test_raw_usr_content.content | b64decode)
+
+- name: Compare files
+  ansible.builtin.assert:
+    that:
+      - (test_raw_content_expected.content | b64decode) == (test_raw_content.content | b64decode)

@@ -1,0 +1,106 @@
+---
+# Copyright 2021, City Network International AB
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+_haproxy_vip_binds: |
+  {% set vip_binds = [{'address': haproxy_bind_external_lb_vip_address, 'interface': haproxy_bind_external_lb_vip_interface, 'type': 'external'}] %}
+  {% if haproxy_bind_internal_lb_vip_address != haproxy_bind_external_lb_vip_address or
+      haproxy_bind_external_lb_vip_interface != haproxy_bind_internal_lb_vip_interface %}
+  {%   set _ = vip_binds.append({'address': haproxy_bind_internal_lb_vip_address, 'interface': haproxy_bind_internal_lb_vip_interface, 'type': 'internal'}) %}
+  {% endif %}
+  {% for vip_address in extra_lb_tls_vip_addresses %}
+  {%   set _ = vip_binds.append({'address': vip_address, 'type': 'external'}) %}
+  {% endfor %}
+  {{ vip_binds }}
+
+_haproxy_pki_certificates: |
+  {% set _pki_certs = [] %}
+  {% set _san = {'dns': [], 'ip': [], 'uri': [], 'other': []} %}
+  {% for vip in haproxy_vip_binds %}
+  {%   set _vip_interface = vip['interface'] | default('') %}
+  {%   set _ = _san['dns'].extend([ansible_facts['hostname'], ansible_facts['fqdn']]) %}
+  {%   if vip['address'] != '*' %}
+  {%     if (vip['address'] | ansible.utils.ipaddr) %}
+  {%       set _ = _san['ip'].append(vip['address']) %}
+  {%     else %}
+  {%       set _ = _san['dns'].append(vip['address']) %}
+  {%     endif %}
+  {%   endif %}
+  {%   if vip['address'] == haproxy_bind_internal_lb_vip_address and not (internal_lb_vip_address | ansible.utils.ipaddr) %}
+  {%     set _ = _san['dns'].append(internal_lb_vip_address) %}
+  {%   endif %}
+  {%   if vip['address'] == haproxy_bind_external_lb_vip_address and not (external_lb_vip_address | ansible.utils.ipaddr) %}
+  {%     set _ = _san['dns'].append(external_lb_vip_address) %}
+  {%   endif %}
+  {%   for record in vip.get('pki_san_records', []) %}
+  {%     if (record | ansible.utils.ipaddr) %}
+  {%       set _ = _san['ip'].append(record) %}
+  {%     else %}
+  {%       set _ = _san['dns'].append(record) %}
+  {%     endif %}
+  {%   endfor %}
+  {%   set _ = _pki_certs.append({
+          'name': 'haproxy_' ~ ansible_facts['hostname'] ~ '-' ~ (_vip_interface is truthy) | ternary(vip['address'] ~ '-' ~ _vip_interface, vip['address']),
+          'provider': 'ownca',
+          'cn': ansible_facts['hostname'],
+          'san': _san,
+          'signed_by': haproxy_pki_intermediate_cert_name,
+        }) %}
+  {% endfor %}
+  {{ _pki_certs }}
+
+_haproxy_pki_install_certificates: |
+  {% set _pki_install = [] %}
+  {% for vip in haproxy_vip_binds %}
+  {% set _vip_interface = vip['interface'] | default('') %}
+  {% set _cert_basename = 'haproxy_' ~ ansible_facts['hostname'] ~ '-' ~ (_vip_interface is truthy) | ternary(
+      vip['address'] ~ '-' ~ _vip_interface, vip['address'])
+  %}
+  {% set _ = _pki_install.append(
+      {
+        'name': _cert_basename,
+        'src': haproxy_user_ssl_cert,
+        'dest': haproxy_ssl_temp_path ~ '/' ~ _cert_basename  ~ '.crt',
+        'type': 'certificate'
+      }
+    )
+  %}
+  {% set _ = _pki_install.append(
+      {
+        'name': _cert_basename,
+        'src': haproxy_user_ssl_key,
+        'dest': haproxy_ssl_temp_path ~ '/' ~ _cert_basename  ~ '.key',
+        'type': 'private_key'
+      }
+    )
+  %}
+  {# We need to put CA only when it's provided by user or internal CA is used and user certs are not provided #}
+  {% if (not haproxy_user_ssl_cert and not haproxy_user_ssl_key) or haproxy_user_ssl_ca_cert %}
+  {%   set _ = _pki_install.append(
+        {
+          'name': _cert_basename,
+          'src': haproxy_user_ssl_ca_cert,
+          'dest': haproxy_ssl_temp_path ~ '/' ~ _cert_basename  ~ '-ca.crt',
+          'type': 'ca_bundle'
+        })
+  %}
+  {% endif %}
+  {% endfor %}
+  {{ _pki_install }}
+
+# In case CSP is enabled, on newer haproxy versions, header size
+# fill more than bufsize-maxrewrite, which results in 500
+# See: https://github.com/haproxy/haproxy/issues/1597
+_haproxy_default_tuning_params:
+  tune.maxrewrite: 1280

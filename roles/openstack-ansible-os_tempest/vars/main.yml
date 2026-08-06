@@ -1,0 +1,158 @@
+---
+# Copyright 2018, Rackspace US, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The list of images for tempest to download for different architectures
+# url: where to download from (required)
+# checksum: the checksum of the downloaded file to validate against, format: <algorithm>:<checksum> (optional)
+# format: format to use when uploading to glance (required)
+# name: name to use when uploading to glance - default is to use the downloaded file's name (optional)
+# properties: a dict of custom properties to attach to the image in glance
+
+tempest_images_map:
+  x86_64:
+    - url: "https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img"
+      checksum: "87617e24a5e30cb3b87fda8c0764838f"
+      format: "qcow2"
+      name: "CirrOS 0.6 x86_64"
+      visibility: community
+      properties:
+        architecture: "x86_64"
+      tags:
+        - managed_by_tempest
+    - url: "https://download.cirros-cloud.net/0.5.3/cirros-0.5.3-x86_64-disk.img"
+      checksum: "14c53503216fa0c8dbe22edf8e0cd074"
+      format: "qcow2"
+      name: "CirrOS 0.5 x86_64"
+      visibility: community
+      properties:
+        architecture: "x86_64"
+      tags:
+        - managed_by_tempest
+  aarch64:
+    - url: "https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-aarch64-disk.img"
+      checksum: "28009b5399ef386f7720258de40d43cf"
+      format: "qcow2"
+      name: "CirrOS 0.6 aarch64"
+      visibility: community
+      properties:
+        architecture: "aarch64"
+        #   hw_firmware_type: uefi
+      tags:
+        - managed_by_tempest
+    - url: "https://download.cirros-cloud.net/0.5.3/cirros-0.5.3-aarch64-disk.img"
+      checksum: "9729d321422932078ac8e78ddfbf66bf"
+      format: "qcow2"
+      name: "CirrOS 0.5 aarch64"
+      visibility: community
+      properties:
+        architecture: "aarch64"
+        #   hw_firmware_type: uefi
+      tags:
+        - managed_by_tempest
+
+# Each tempest plugin could take the following arguments:
+# - name:
+#   repo:                      # when installing from a repo
+#   branch:                    # when installing from a repo
+#   package:                   # when installing from a pip package
+#   install:                   # boolean to enable/disable the installation of this item
+
+_tempest_plugins:
+  - name: barbican-tempest-plugin
+    repo: "{{ tempest_plugin_barbican_git_repo }}"
+    branch: "{{ tempest_plugin_barbican_git_install_branch }}"
+    install: "{{ tempest_service_available_barbican | bool }}"
+  - name: blazar-tempest-plugin
+    repo: "{{ tempest_plugin_blazar_git_repo }}"
+    branch: "{{ tempest_plugin_blazar_git_install_branch }}"
+    install: "{{ tempest_service_available_blazar | bool }}"
+  - name: cinder-tempest-plugin
+    repo: "{{ tempest_plugin_cinder_git_repo }}"
+    branch: "{{ tempest_plugin_cinder_git_install_branch }}"
+    install: "{{ tempest_service_available_cinder | bool }}"
+  - name: cloudkitty-tempest-plugin
+    repo: "{{ tempest_plugin_cloudkitty_git_repo }}"
+    branch: "{{ tempest_plugin_cloudkitty_git_install_branch }}"
+    install: "{{ tempest_service_available_cloudkitty | bool }}"
+  - name: designate-tempest-plugin
+    repo: "{{ tempest_plugin_designate_git_repo }}"
+    branch: "{{ tempest_plugin_designate_git_install_branch }}"
+    install: "{{ tempest_service_available_designate | bool }}"
+  - name: freezer-tempest-plugin
+    repo: "{{ tempest_plugin_freezer_git_repo }}"
+    branch: "{{ tempest_plugin_freezer_git_install_branch }}"
+    install: "{{ tempest_service_available_freezer | bool }}"
+  - name: glance-tempest-plugin
+    repo: "{{ tempest_plugin_glance_git_repo }}"
+    branch: "{{ tempest_plugin_glance_git_install_branch }}"
+    install: "{{ tempest_service_available_glance | bool }}"
+  - name: heat-tempest-plugin
+    repo: "{{ tempest_plugin_heat_git_repo }}"
+    branch: "{{ tempest_plugin_heat_git_install_branch }}"
+    install: "{{ tempest_service_available_heat | bool }}"
+  - name: ironic-tempest-plugin
+    repo: "{{ tempest_plugin_ironic_git_repo }}"
+    branch: "{{ tempest_plugin_ironic_git_install_branch }}"
+    install: "{{ tempest_service_available_ironic | bool }}"
+  - name: keystone-tempest-plugin
+    repo: "{{ tempest_plugin_keystone_git_repo }}"
+    branch: "{{ tempest_plugin_keystone_git_install_branch }}"
+    install: true
+  - name: magnum-tempest-plugin
+    repo: "{{ tempest_plugin_magnum_git_repo }}"
+    branch: "{{ tempest_plugin_magnum_git_install_branch }}"
+    install: "{{ tempest_service_available_magnum | bool }}"
+  - name: manila-tempest-plugin
+    repo: "{{ tempest_plugin_manila_git_repo }}"
+    branch: "{{ tempest_plugin_manila_git_install_branch }}"
+    install: "{{ tempest_service_available_manila | bool }}"
+  - name: neutron-tempest-plugin
+    repo: "{{ tempest_plugin_neutron_git_repo }}"
+    branch: "{{ tempest_plugin_neutron_git_install_branch }}"
+    install: "{{ tempest_service_available_neutron or tempest_service_available_neutron_bgpvpn or tempest_service_available_neutron_vpnaas }}"
+  - name: octavia-tempest-plugin
+    repo: "{{ tempest_plugin_octavia_git_repo }}"
+    branch: "{{ tempest_plugin_octavia_git_install_branch }}"
+    install: "{{ tempest_service_available_octavia | bool }}"
+  - name: telemetry-tempest-plugin
+    repo: "{{ tempest_plugin_telemetry_git_repo }}"
+    branch: "{{ tempest_plugin_telemetry_git_install_branch }}"
+    install: >-
+      {{
+        (tempest_service_available_aodh | bool) or
+        (tempest_service_available_ceilometer | bool) or
+        (tempest_service_available_gnocchi | bool)
+      }}
+  - name: trove-tempest-plugin
+    repo: "{{ tempest_plugin_trove_git_repo }}"
+    branch: "{{ tempest_plugin_trove_git_install_branch }}"
+    install: "{{ tempest_service_available_trove | bool }}"
+  - name: zun-tempest-plugin
+    repo: "{{ tempest_plugin_zun_git_repo }}"
+    branch: "{{ tempest_plugin_zun_git_install_branch }}"
+    install: "{{ tempest_service_available_zun | bool }}"
+
+# gather include/exclude lists from any variables starting with the defined search pattern
+# allows many different ansible vars to be combined easily to make a single include/exclude list
+_tempest_test_gathered_includelist: "{{ query('vars', *query('varnames', '^' ~ tempest_test_search_includelist_pattern)) | flatten(levels=1) }}"
+_tempest_test_gathered_excludelist: "{{ query('vars', *query('varnames', '^' ~ tempest_test_search_excludelist_pattern)) | flatten(levels=1) }}"
+
+# maintain backward compatibility by combining the original role default
+# with any dynamically gathered variables
+_tempest_test_includelist: "{{ tempest_test_includelist + _tempest_test_gathered_includelist }}"
+_tempest_test_excludelist: "{{ tempest_test_excludelist + _tempest_test_gathered_excludelist }}"
+
+# gather tempest config overrides from any variables starting wth the defined search pattern
+_tempest_tempest_conf_overrides_gathered: "{{ query('vars', *query('varnames', '^' ~ tempest_tempest_conf_search_overrides_pattern)) | combine }}"

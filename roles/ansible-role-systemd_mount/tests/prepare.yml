@@ -1,0 +1,31 @@
+---
+# Copyright 2025, Cleura AB.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# - name: Importing test-create-swap-dev
+#   ansible.builtin.import_playbook: test-create-swap-dev.yml
+
+- name: Importing test-create-nfs-dev
+  ansible.builtin.import_playbook: test-create-nfs-dev.yml
+
+- name: Importing test-create-ext4-dev
+  ansible.builtin.import_playbook: test-create-ext4-dev.yml
+
+- name: Unmask dev-hugepages mount
+  hosts: mount_hosts
+  tasks:
+    - name: Unmask hugepages
+      ansible.builtin.systemd:
+        name: dev-hugepages.mount
+        masked: false

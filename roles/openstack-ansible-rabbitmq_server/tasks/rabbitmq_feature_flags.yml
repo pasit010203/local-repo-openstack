@@ -1,0 +1,55 @@
+---
+# Copyright 2024, BBC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: "Check for disabled RabbitMQ feature flags"
+  ansible.builtin.command: "rabbitmqctl list_feature_flags --formatter json name state stability"
+  register: _feature_flags
+  changed_when: false
+  failed_when: false
+
+# NOTE: changed_when required despite the above check because 'unstable'
+# feature flags will remain disabled each time this runs
+- name: "Enable missing RabbitMQ feature flags"
+  ansible.builtin.command: "rabbitmqctl enable_feature_flag {{ flag['name'] }}"
+  changed_when: false
+  loop: "{{ _feature_flags.stdout | from_json | rejectattr('stability', 'eq', 'experimental') | selectattr('state', 'eq', 'disabled') }}"
+  loop_control:
+    loop_var: flag
+    label: "{'name': '{{ flag['name'] }}', 'stability': '{{ flag['stability'] }}'}"
+
+- name: Check for deprecated features
+  when:
+    - rabbitmq_upgrade | bool
+  tags:
+    - rabbitmq-upgrade
+  block:
+    - name: Check for deprecated features
+      ansible.builtin.command: rabbitmq-diagnostics check_if_any_deprecated_features_are_used --formatter json
+      changed_when: false
+      failed_when: false
+      register: deprecated_features
+
+    - name: Disable classic queues if still used
+      vars:
+        parsed_deprecations: "{{ ((deprecated_features.rc == 0) | ternary(deprecated_features.stdout, deprecated_features.stderr)) | from_json }}"
+      ansible.builtin.command: rabbitmqctl remove_classic_queue_mirroring_from_policies
+      changed_when: true
+      when:
+        - rabbitmq_package_version is version('4.0', '>=')
+        - installed_rabbitmq.rc == 0
+        - installed_rabbitmq.stdout is version('4.0', '<')
+        - installed_rabbitmq.stdout is version('3.13', '>=')
+        - parsed_deprecations.result == 'error'
+        - "'classic_queue_mirroring' in parsed_deprecations.deprecated_features"

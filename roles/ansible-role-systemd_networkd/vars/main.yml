@@ -1,0 +1,35 @@
+---
+# Copyright 2018, Logan Vig <logan2211@gmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+## APT Cache options
+cache_timeout: 600
+
+_systemd_networks_named: |-
+  {% set named_networks = systemd_networks | selectattr('filename', 'defined') %}
+  {% for network in systemd_networks | rejectattr('filename', 'defined') %}
+  {%   set network_filename = [loop.index0, systemd_networkd_prefix, network['interface']] %}
+  {%   set _ = network.update({'filename': network_filename | join('-') }) %}
+  {%   set _ = named_networks.append(network) %}
+  {% endfor %}
+  {{ named_networks }}
+
+_systemd_netdevs_named: |-
+  {% set named_netdevs = systemd_netdevs | selectattr('filename', 'defined') %}
+  {% for netdev in systemd_netdevs | rejectattr('filename', 'defined') %}
+  {%   set netdev_filename = [loop.index0, systemd_networkd_prefix, netdev['NetDev']['Name']] %}
+  {%   set _ = netdev.update({'filename': netdev_filename | join('-') }) %}
+  {%   set _ = named_netdevs.append(netdev) %}
+  {% endfor %}
+  {{ named_netdevs }}

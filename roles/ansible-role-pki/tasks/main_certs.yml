@@ -1,0 +1,32 @@
+---
+# Copyright 2021, BBC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Sign server certificates
+  ansible.builtin.include_tasks: "{{ cert.backend | default(pki_backend) }}/sign_cert.yml"
+  loop: "{{ _pki_certificates_defs }}"
+  loop_control:
+    loop_var: cert
+    label: "{{ cert.name }}"
+  when:
+    - pki_create_certificates | default(true)
+
+- name: Install server certificates
+  ansible.builtin.include_tasks: "{{ install_cert.backend | default(pki_backend) }}/install_cert.yml"
+  loop: "{{ _pki_install_certificates_defs }}"
+  loop_control:
+    loop_var: install_cert
+    label: "{{ install_cert.dest }}"
+  when:
+    - pki_install_certificates | length > 0

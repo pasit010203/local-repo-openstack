@@ -1,0 +1,30 @@
+---
+# Copyright 2014, Rackspace US, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Get information about libvirt default network
+  ansible.builtin.command: "virsh net-info default"
+  changed_when: false
+  failed_when: (default_net_info.rc != 0) and ('Network not found' not in default_net_info.stderr)
+  register: default_net_info
+
+- name: Disable libvirt default network # noqa: no-changed-when
+  ansible.builtin.command: "virsh net-autostart default --disable"
+  when:
+    - default_net_info.stdout | regex_search('Autostart:\s+yes') is not none
+
+- name: Destroy libvirt default network # noqa: no-changed-when
+  ansible.builtin.command: "virsh net-destroy default"
+  when:
+    - default_net_info.stdout | regex_search('Active:\s+yes') is not none

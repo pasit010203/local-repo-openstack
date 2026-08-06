@@ -1,0 +1,74 @@
+---
+# Copyright 2016, Gaudenz Steinlin <gaudenz.steinlin@cloudscale.ch>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Test modules
+  hosts: osa_plugins
+  gather_facts: false
+  vars_files:
+    - vars/provider_networks.yml
+  vars:
+    _ansible_role_requirements: "{{ lookup('file', 'ansible-role-requirements.yml') | from_yaml }}"
+  tasks:
+    - name: Test network mapping consistent order
+      openstack.osa.provider_networks:
+        provider_networks: "{{ provider_networks }}"
+        bind_prefix: "{{ provider_network_bind_prefix | default('') }}"
+        is_metal: "{{ is_metal }}"
+        group_names: "{{ group_names }}"
+      register: pndata
+      loop: "{{ range(10) | list }}"
+
+    - name: Verify network mappings have a consistent order
+      ansible.builtin.assert:
+        that:
+          - pndata.results | map(attribute='network_mappings') | unique | length == 1
+
+    - name: Create temporary directory for git clones
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: git_reqs
+      register: tmp_git_dir
+
+    - name: Test git_requirements module with refspec and version
+      openstack.osa.git_requirements:
+        default_path: "{{ tmp_git_dir.path }}"
+        repo_info: "{{ _ansible_role_requirements }}"
+      register: git_req_result
+
+    - name: Verify git_requirements results
+      ansible.builtin.assert:
+        that:
+          - git_req_result is successful
+          - git_req_result.changed | bool
+
+    - name: Check if directories were created
+      ansible.builtin.stat:
+        path: "{{ tmp_git_dir.path }}/{{ item }}"
+      register: repo_stats
+      loop: "{{ _ansible_role_requirements | map(attribute='name') }}"
+
+    - name: Clean up temp directory
+      ansible.builtin.file:
+        path: "{{ tmp_git_dir.path }}"
+        state: absent
+
+    - name: Assert directories exist
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isdir
+      loop: "{{ repo_stats.results }}"
+      loop_control:
+        label: "{{ item.item }}"

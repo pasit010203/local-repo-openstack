@@ -1,0 +1,57 @@
+---
+# Copyright 2018, Logan Vig <logan2211@gmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart changed sockets
+  ansible.builtin.include_tasks: handlers/socket_restart.yml
+  listen: systemd socket changed
+  when:
+    - socket_results is changed
+  loop: "{{ systemd_socket.results }}"
+  loop_control:
+    loop_var: socket_results
+  args:
+    apply:
+      tags:
+        - systemd-service
+  tags:
+    - systemd-service
+
+- name: Restart changed services
+  ansible.builtin.include_tasks: handlers/systemd_restart.yml
+  vars:
+    _systemd_service_name: "{{ services_results.item.service_name | replace(' ', '_') }}"
+    _systemd_service_type: "{{ (services_results.item.timer is defined) | ternary('timer', 'service') }}"
+    loop_label:
+      service_name: "{{ _systemd_service_name }}.{{ _systemd_service_type }}"
+  listen: systemd service changed
+  args:
+    apply:
+      tags:
+        - systemd-service
+  when:
+    - services_results.item.restart_changed | default(systemd_service_restart_changed) | bool
+    - services_results.item.state is not defined
+    - services_results.item.enabled | default(systemd_service_enabled) | bool
+    - services_results is changed
+  loop: "{{ systemd_services_result.results }}"
+  loop_control:
+    loop_var: services_results
+    label: "{{ loop_label | to_json }}"
+  tags:
+    - systemd-service

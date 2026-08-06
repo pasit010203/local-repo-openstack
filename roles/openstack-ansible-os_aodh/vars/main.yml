@@ -1,0 +1,80 @@
+---
+# Copyright 2017, Rackspace US, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+_aodh_is_first_play_host: >-
+  {{
+    (aodh_services['aodh-api']['group'] in group_names and
+    inventory_hostname == (groups[aodh_services['aodh-api']['group']] | select('in', ansible_play_hosts)) | first) | bool
+  }}
+
+_aodh_oslomsg_rpc_vhost_conf: >-
+  {{
+    (aodh_oslomsg_rpc_vhost is string) | ternary(aodh_oslomsg_rpc_vhost, aodh_oslomsg_rpc_vhost | selectattr(
+      'state', 'eq', 'present') | map(attribute='name') | first)
+  }}
+
+_aodh_oslomsg_notify_vhost_conf: >-
+  {{
+    (aodh_oslomsg_notify_vhost is string) | ternary(aodh_oslomsg_notify_vhost, aodh_oslomsg_notify_vhost | selectattr(
+      'state', 'eq', 'present') | map(attribute='name') | first)
+  }}
+
+_aodh_coordination_url: |-
+  {{ aodh_coordination_driver }}://{{
+      groups[aodh_coordination_group]
+        | map('extract', hostvars, 'ansible_host')
+        | list | join(':' ~ aodh_coordination_port ~ ',')
+    }}:{{ aodh_coordination_port -}}
+    ?namespace={{ aodh_coordination_namespace }}{% if aodh_coordination_client_ssl | bool -%}
+    &use_ssl=True&verify_certs={{ aodh_coordination_verify_cert | bool }}{% endif %}
+
+filtered_aodh_services: |-
+  {% set services = [] %}
+  {% for key, value in aodh_services.items() %}
+  {%   if (value['group'] in group_names) and
+          not ('wsgi_app' in value and value['wsgi_app']) %}
+  {%     set _ = value.update(
+           {
+             'service_key': key,
+             'enabled': value['enabled'] | default(True),
+             'state': value['state'] | default('started'),
+             'config_overrides': value.init_config_overrides
+           }
+         )
+  %}
+  {%     set _ = value.pop('init_config_overrides') -%}
+  {%     set _ = services.append(value) %}
+  {%   endif %}
+  {% endfor %}
+  {{ services }}
+
+uwsgi_aodh_services: |-
+  {% set services = {} %}
+  {% for key, value in aodh_services.items() %}
+  {%   if (value['group'] in group_names) and
+          ('wsgi_app' in value and value['wsgi_app']) %}
+  {%     set _ = value.update(
+            {
+             'wsgi_venv': ((aodh_install_method == 'source') | ternary(aodh_bin | dirname, None)),
+             'uwsgi_uid': aodh_system_user_name,
+             'uwsgi_guid': aodh_system_group_name,
+             'uwsgi_processes': aodh_wsgi_processes,
+             'uwsgi_threads': aodh_wsgi_threads
+           }
+         ) %}
+  {%     set _ = services.update({key: value}) %}
+  {%   endif %}
+  {% endfor %}
+  {{ services }}

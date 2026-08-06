@@ -1,0 +1,153 @@
+---
+# Copyright 2016, Rackspace US, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+neutron_ovs_distro_packages:
+  - openvswitch-common
+  - openvswitch-switch
+
+neutron_ovs_service_name: openvswitch-switch
+
+neutron_ovn_northd_service_name: ovn-central
+
+neutron_ovn_controller_service_name: ovn-host
+
+neutron_ovn_northd_opts: "OVN_CTL_OPTS"
+
+neutron_ovn_northd_opts_file: "/etc/default/ovn-central"
+
+neutron_ovn_controller_opts: "OVN_CTL_OPTS"
+
+neutron_ovn_controller_opts_file: "/etc/default/ovn-host"
+
+neutron_ovn_system_user_name: root
+
+neutron_ovs_dpdk_required_packages:
+  - openvswitch-common
+  - openvswitch-switch-dpdk
+  - libdpdk-dev
+
+dpdk_service_name: dpdk
+
+vhost_socket_directory_group: "libvirt"
+vhost_socket_directory_owner: "libvirt-qemu"
+
+## APT Cache options
+cache_timeout: 600
+
+neutron_apparmor_distro_packages:
+  - apparmor
+  - apparmor-profiles
+  - apparmor-utils
+
+neutron_apparmor_profile_overrides:
+  - profile: "usr.sbin.dnsmasq"
+    content: |
+        /etc/neutron/dnsmasq-neutron.conf r,
+        /openstack/venvs/neutron-*/etc/neutron/dnsmasq-neutron.conf r,
+        /var/lib/neutron/dhcp/*/leases rw,
+        /var/lib/neutron/dhcp/*/pid rw,
+        /var/lib/neutron/dhcp/*/host r,
+        /var/lib/neutron/dhcp/*/addn_hosts r,
+        /var/lib/neutron/dhcp/*/opts r,
+        /var/lib/neutron/dhcp/*/leases rw,
+    condition: "{{ (neutron_dhcp | bool and neutron_services['neutron-dhcp-agent']['group'] in group_names) }}"
+  - profile: "usr.sbin.haproxy"
+    content: |
+        /var/lib/neutron/ns-metadata-proxy/*.conf r,
+        /var/lib/neutron/ovn-metadata-proxy/*.conf r,
+        /var/lib/neutron/external/pids/ w,
+        /var/lib/neutron/external/pids/*.pid.haproxy rw,
+        /sys/devices/system/node/ r,
+        /dev/shm/haproxy_* rw,
+    condition: >-
+      {{ (neutron_services['neutron-metadata-agent']['group'] in group_names or neutron_services['neutron-ovn-metadata-agent']['group'] in group_names) }}
+
+_neutron_package_names_condition: >-
+  {{
+    (
+      (ansible_facts['distribution'] | lower == 'debian' and ansible_facts['distribution_major_version'] is version('14', '>=')) or
+        (ansible_facts['distribution'] | lower == 'ubuntu' and ansible_facts['distribution_version'] is version('26.04', '>='))
+    )
+  }}
+
+neutron_distro_packages:
+  - conntrack
+  - dnsmasq-base
+  - dnsmasq-utils
+  - ebtables
+  - "{{ _neutron_package_names_condition | ternary('libxml2-16', 'libxml2') }}"
+  - ipset
+  - iptables
+  - iputils-arping
+  - net-tools
+  - keepalived
+  - radvd
+
+neutron_ovn_distro_packages:
+  - ovn-common
+
+neutron_ovn_controller_distro_packages:
+  - ovn-host
+  - haproxy
+
+neutron_ovn_northd_distro_packages:
+  - ovn-central
+
+neutron_devel_distro_packages:
+  - git
+  - libsystemd-dev
+  - python3-httplib2
+
+neutron_service_distro_packages:
+  - python3-binary-memcached
+  - python3-memcache
+  - python3-neutron
+  - python3-systemd
+  - neutron-plugin-ml2
+
+neutron_optional_ovs_distro_packages:
+  - neutron-openvswitch-agent
+
+neutron_optional_fwaas_distro_packages:
+  - python3-neutron-fwaas
+
+neutron_optional_vpnaas_distro_packages:
+  - neutron-vpnaas-agent
+
+neutron_vpnaas_distro_packages:
+  - strongswan
+  - libstrongswan-standard-plugins
+
+_neutron_driver_vpnaas: >-
+  {{
+    (neutron_plugin_type == 'ml2.ovn') | ternary(
+      'neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnStrongSwanDriver',
+      'neutron_vpnaas.services.vpn.device_drivers.strongswan_ipsec.StrongSwanDriver'
+    )
+  }}
+
+_neutron_vpnaas_service_provider: >-
+  {{
+    (neutron_plugin_type == 'ml2.ovn') | ternary(
+      'VPN:strongswan:neutron_vpnaas.services.vpn.service_drivers.ovn_ipsec.IPsecOvnVPNDriver:default',
+      'VPN:strongswan:neutron_vpnaas.services.vpn.service_drivers.ipsec.IPsecVPNDriver:default'
+    )
+  }}
+
+neutron_metadata_agent_distro_packages:
+  - haproxy
+
+neutron_remove_distro_packages:
+  - conntrackd

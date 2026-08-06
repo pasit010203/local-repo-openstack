@@ -1,0 +1,7 @@
+---
+- name: Install PKI
+  hosts: all
+  tasks:
+    - name: "Include pki role"
+      ansible.builtin.include_role:
+        name: "pki"
