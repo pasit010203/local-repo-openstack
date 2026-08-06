@@ -217,4 +217,4 @@
 - name: ceph-ansible
   scm: git
   src: file:///opt/local-repo-openstack/roles/ceph-ansible
-  version: main
+  version: master
